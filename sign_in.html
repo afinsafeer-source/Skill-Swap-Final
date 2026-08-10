@@ -1,11 +1,10 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html class="dark" lang="en" style="color-scheme: dark; background:#06040f">
 <head>
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
     <title>Sign In - SkillSwap</title>
     <script>
-        // Redirect 127.0.0.1 to localhost for Firebase Auth OAuth compliance
         if (window.location.hostname === '127.0.0.1') {
             window.location.hostname = 'localhost';
         }
@@ -102,12 +101,7 @@
 
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
-        
-        // Force long-polling to bypass strict network firewalls causing 'client is offline' errors
-        const db = initializeFirestore(app, {
-            experimentalForceLongPolling: true
-        });
-
+        const db = initializeFirestore(app, { experimentalForceLongPolling: true });
         const errorDiv = document.getElementById('auth-error');
 
         const getFriendlyErrorMessage = (error) => {
@@ -119,47 +113,52 @@
             return error.message || "An unknown error occurred.";
         };
 
+        const isProfileEmpty = (userData = {}) => {
+            const hasBio = Boolean((userData.bio || userData.profileBio || '').toString().trim());
+            const hasCerts = Array.isArray(userData.certifications) && userData.certifications.length > 0;
+            const hasProjects = Array.isArray(userData.projects) && userData.projects.length > 0;
+            const hasSkills = Boolean((userData.skillsOffered || userData.skillsToTeach || []).filter(Boolean).length);
+            return !hasBio && !hasCerts && !hasProjects && !hasSkills;
+        };
+
         const handleLoginResult = async (user, isGoogle = false) => {
-            console.log(`[Auth] Fetching profile for UID: ${user.uid}`);
             try {
                 const userDocRef = doc(db, "users", user.uid);
                 const userDocSnap = await getDoc(userDocRef);
                 
                 if (!userDocSnap.exists()) {
-                    if (isGoogle) {
-                        console.log(`[Auth] Profile missing for Google user. Auto-creating default student profile...`);
-                        await setDoc(userDocRef, {
-                            uid: user.uid,
-                            email: user.email || "",
-                            displayName: user.displayName || "Google User",
-                            photoURL: user.photoURL || "",
-                            userType: 'student',
-                            college: 'Unknown College',
-                            major: 'Undeclared',
-                            createdAt: new Date().toISOString()
-                        });
-                        console.log(`[Auth] Profile created. Redirecting to student dashboard...`);
-                        window.location.href = 'student_dashboard.html';
-                    } else {
-                        console.log(`[Auth] No profile found for Email user. Logging out.`);
-                        await signOut(auth);
-                        errorDiv.textContent = "No user profile exists. Please sign up first.";
-                        errorDiv.classList.remove('hidden');
-                    }
+                    await setDoc(userDocRef, {
+                        uid: user.uid,
+                        email: user.email || "",
+                        displayName: user.displayName || "Student",
+                        photoURL: user.photoURL || "",
+                        userType: 'student',
+                        college: 'Unknown College',
+                        major: 'Undeclared',
+                        bio: '',
+                        certifications: [],
+                        projects: [],
+                        skillsOffered: [],
+                        profileSetupComplete: false,
+                        createdAt: new Date().toISOString()
+                    });
+                    window.location.href = 'edit_profile.html';
+                    return;
+                }
+
+                const userData = userDocSnap.data();
+                if (isGoogle && user.photoURL) {
+                    await setDoc(userDocRef, { photoURL: user.photoURL }, { merge: true });
+                }
+                if (isProfileEmpty(userData) && !userData.profileSetupComplete) {
+                    window.location.href = 'edit_profile.html';
                 } else {
-                    console.log(`[Auth] Profile found. Routing to correct dashboard...`);
-                    // Ensure photoURL is synchronized for existing users
-                    if (isGoogle && user.photoURL) {
-                        await setDoc(userDocRef, { photoURL: user.photoURL }, { merge: true });
-                    }
-                    const userData = userDocSnap.data();
                     const dashboard = userData.userType === 'mentor' ? 'mentor_dashboard.html' : 'student_dashboard.html';
                     window.location.href = dashboard;
                 }
             } catch (error) {
                 console.error("[Firestore Error]", error);
-                console.log("[Auth] Fallback: Routing to student dashboard due to Firestore error or missing profile.");
-                window.location.href = 'student_dashboard.html';
+                window.location.href = 'edit_profile.html';
             }
         };
 
@@ -173,10 +172,8 @@
             const password = document.getElementById('auth-password').value;
 
             try {
-                console.log(`[Auth] Attempting email login for: ${email}`);
                 await setPersistence(auth, browserSessionPersistence);
                 const userCredential = await signInWithEmailAndPassword(auth, email, password);
-                console.log("[Auth] Login successful. Verifying profile...");
                 await handleLoginResult(userCredential.user, false);
             } catch (error) {
                 console.error("[Auth Error]", error);
@@ -201,10 +198,8 @@
             const provider = new GoogleAuthProvider();
             errorDiv.classList.add('hidden');
             try {
-                console.log("[Auth] Attempting Google Sign-In popup...");
                 await setPersistence(auth, browserSessionPersistence);
                 const result = await signInWithPopup(auth, provider);
-                console.log("[Auth] Google Sign-In successful. Verifying profile...");
                 await handleLoginResult(result.user, true);
             } catch (error) {
                 console.error("[Auth Error]", error);

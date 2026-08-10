@@ -1,11 +1,10 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html class="dark" lang="en" style="color-scheme: dark; background:#06040f">
 <head>
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
     <title>Sign Up - SkillSwap</title>
     <script>
-        // Redirect 127.0.0.1 to localhost for Firebase Auth OAuth compliance
         if (window.location.hostname === '127.0.0.1') {
             window.location.hostname = 'localhost';
         }
@@ -106,12 +105,7 @@
 
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
-        
-        // Force long-polling to bypass strict network firewalls causing offline hangs
-        const db = initializeFirestore(app, {
-            experimentalForceLongPolling: true
-        });
-
+        const db = initializeFirestore(app, { experimentalForceLongPolling: true });
         const errorDiv = document.getElementById('auth-error');
 
         const getFriendlyErrorMessage = (error) => {
@@ -138,14 +132,9 @@
             const major = document.getElementById('profile-major').value;
 
             try {
-                console.log(`[Auth] Attempting signup for email: ${email}`);
-                // 1. Create User in Firebase Auth
                 await setPersistence(auth, browserSessionPersistence);
                 const userCredential = await createUserWithEmailAndPassword(auth, email, password);
                 const user = userCredential.user;
-                console.log(`[Auth] Signup successful. UID: ${user.uid}. Creating Firestore profile...`);
-
-                // 2. Save profile in Firestore
                 await setDoc(doc(db, "users", user.uid), {
                     uid: user.uid,
                     email: user.email,
@@ -153,13 +142,19 @@
                     userType: role,
                     college: college,
                     major: major,
+                    bio: '',
+                    certifications: [],
+                    projects: [],
+                    skillsOffered: [],
+                    skillsToTeach: [],
+                    skillsToLearn: [],
+                    skillsWanted: [],
+                    swaps: [],
+                    credits: 0,
+                    profileSetupComplete: false,
                     createdAt: new Date().toISOString()
                 });
-
-                // 3. Redirect to dashboard
-                console.log(`[Auth] Profile saved. Redirecting to dashboard...`);
-                window.location.href = 'student_dashboard.html';
-
+                window.location.href = 'edit_profile.html';
             } catch (error) {
                 console.error("[Signup Error]", error);
                 errorDiv.textContent = getFriendlyErrorMessage(error);
